@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deadlock Death Map — Cursed Apple</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <header class="brand">
+        <div class="brand-mark" aria-hidden="true"></div>
+        <div>
+          <h1>Deadlock Death Map</h1>
+          <p class="subtitle">The Cursed Apple · Pin Explorer</p>
+        </div>
+      </header>
+
+      <!-- 1. Player Lookup -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2>1. Player</h2>
+          <button type="button" class="link-btn" id="toggleIdHelpBtn">How to find ID?</button>
+        </div>
+
+        <div class="help-box hidden" id="idHelpBox">
+          <p><strong>Easiest ways to load your matches:</strong></p>
+          <ul>
+            <li><strong>Type your Steam name</strong> and click <em>Search</em> to pick your profile directly.</li>
+            <li><strong>Steam Friend Code / Account ID:</strong> Open Steam → <em>Friends → Add a Friend</em> — your numeric Friend Code <em>is</em> your Account ID.</li>
+            <li><strong>Paste a URL:</strong> Steam profile URL (<code>steamcommunity.com/profiles/7656...</code>), Statlocker, or Tracklock link — auto-converted!</li>
+          </ul>
+        </div>
+
+        <div class="input-row">
+          <input
+            type="text"
+            id="playerInput"
+            placeholder="Steam name, Account ID, or URL..."
+            autocomplete="off"
+          />
+          <button type="button" class="btn btn-secondary" id="searchPlayerBtn" title="Search Steam name or resolve ID">
+            Search
+          </button>
+        </div>
+
+        <div class="search-results hidden" id="searchResults"></div>
+
+        <div class="selected-player hidden" id="selectedPlayer">
+          <img id="selectedPlayerAvatar" alt="" />
+          <div class="selected-player-info">
+            <div class="selected-player-name" id="selectedPlayerName"></div>
+            <div class="selected-player-id" id="selectedPlayerId"></div>
+          </div>
+          <button type="button" class="icon-btn" id="clearPlayerBtn" title="Clear player">✕</button>
+        </div>
+      </section>
+
+      <!-- 2. Patch Cutoff & Fetch -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2>2. Matches Since</h2>
+          <span class="badge">City Never Sleeps</span>
+        </div>
+
+        <div class="field-row">
+          <label for="cutoffDate">Start date</label>
+          <input type="date" id="cutoffDate" value="2026-09-29" />
+        </div>
+
+        <div class="preset-pills" id="datePresets">
+          <button type="button" class="pill active" data-preset="map-update">Sep 29 (Map Update)</button>
+          <button type="button" class="pill" data-preset="30d">30d</button>
+          <button type="button" class="pill" data-preset="7d">7d</button>
+          <button type="button" class="pill" data-preset="all">All</button>
+        </div>
+
+        <div class="field-row compact">
+          <label for="maxMatchesSelect">Max matches</label>
+          <select id="maxMatchesSelect">
+            <option value="50">50 most recent</option>
+            <option value="150" selected>150 most recent</option>
+            <option value="300">300 most recent</option>
+            <option value="0">All since date</option>
+          </select>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="storedOnlyCheck" />
+          <span>Stored history only (faster if API busy)</span>
+        </label>
+
+        <div class="action-row">
+          <button type="button" class="btn btn-primary" id="fetchBtn">Load Deaths</button>
+          <button type="button" class="btn btn-danger hidden" id="cancelFetchBtn">Cancel</button>
+          <button type="button" class="btn btn-ghost" id="demoBtn" title="Preview with sample death data">Demo</button>
+        </div>
+
+        <!-- Progress & Status -->
+        <div class="progress-wrap hidden" id="progressWrap">
+          <div class="progress-bar">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+          <div class="progress-text" id="progressText">Ready</div>
+        </div>
+        <div class="status-banner hidden" id="statusBanner"></div>
+      </section>
+
+      <!-- 3. Display Options -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2>3. Map Display</h2>
+        </div>
+
+        <div class="segmented" id="displayModeGroup">
+          <button type="button" class="seg-btn active" data-mode="pins">Static Pins</button>
+          <button type="button" class="seg-btn" data-mode="heatmap">Heatmap</button>
+          <button type="button" class="seg-btn" data-mode="both">Both</button>
+        </div>
+
+        <div class="field-row">
+          <label for="colorBySelect">Color pins by</label>
+          <select id="colorBySelect">
+            <option value="phase" selected>Game Phase (Lane / Mid / Late)</option>
+            <option value="team">Team Side (Hidden King / Archmother)</option>
+            <option value="hero">Hero Played</option>
+            <option value="uniform">Uniform Crimson</option>
+          </select>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label">
+            <span>Pin size</span>
+            <span id="pinSizeValue">5px</span>
+          </div>
+          <input type="range" id="pinSizeRange" min="3" max="13" step="1" value="5" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label">
+            <span>Pin opacity</span>
+            <span id="pinOpacityValue">100%</span>
+          </div>
+          <input type="range" id="pinOpacityRange" min="25" max="100" step="5" value="100" />
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="normalizeTeamCheck" />
+          <span>Rotate 180° (my base always at bottom)</span>
+        </label>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="showKillerLineCheck" checked />
+          <span>Show killer vector on hover/click</span>
+        </label>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="showLanesCheck" checked />
+          <span>Show lane lines &amp; callouts</span>
+        </label>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="showObjectivesCheck" checked />
+          <span>Show objective / lane markers</span>
+        </label>
+
+        <div class="field-row compact">
+          <label for="mapVersionSelect">Map version</label>
+          <select id="mapVersionSelect">
+            <option value="">Latest (auto)</option>
+          </select>
+        </div>
+
+        <div class="field-row compact">
+          <label for="mapLayerSelect">Map layer</label>
+          <select id="mapLayerSelect">
+            <option value="minimap">Minimap (default)</option>
+          </select>
+        </div>
+
+        <div class="custom-map-row">
+          <input type="file" id="customMapFile" accept="image/*" class="hidden" />
+          <button type="button" class="btn btn-secondary btn-sm" id="uploadMapBtn" title="Use your own PNG/WebP minimap image">
+            Use Custom Map Image
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm hidden" id="resetCustomMapBtn" title="Revert to API minimap">
+            Use API
+          </button>
+        </div>
+        <div class="map-source-note muted" id="mapSourceNote">Loading latest minimap...</div>
+
+        <details class="calibration-details">
+          <summary>Coordinate Calibration</summary>
+          <div class="calibration-grid">
+            <label>
+              <span>World Radius</span>
+              <input type="number" id="calRadius" value="10752" step="64" />
+            </label>
+            <label>
+              <span>Scale (%)</span>
+              <input type="number" id="calScale" value="100" step="1" min="50" max="200" />
+            </label>
+            <label>
+              <span>Offset X (px)</span>
+              <input type="number" id="calOffsetX" value="0" step="1" />
+            </label>
+            <label>
+              <span>Offset Y (px)</span>
+              <input type="number" id="calOffsetY" value="0" step="1" />
+            </label>
+            <button type="button" class="btn btn-ghost btn-sm" id="resetCalBtn" style="grid-column: span 2">Reset Calibration</button>
+          </div>
+        </details>
+      </section>
+
+      <!-- 4. Filters -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2>4. Filters</h2>
+          <button type="button" class="link-btn" id="resetFiltersBtn">Reset all</button>
+        </div>
+
+        <!-- Match Time -->
+        <div class="filter-group">
+          <div class="filter-title">Match Time (minutes)</div>
+          <div class="preset-pills" id="phasePresets">
+            <button type="button" class="pill active" data-min="0" data-max="999">All</button>
+            <button type="button" class="pill" data-min="0" data-max="10">0–10m Lane</button>
+            <button type="button" class="pill" data-min="10" data-max="25">10–25m Mid</button>
+            <button type="button" class="pill" data-min="25" data-max="999">25m+ Late</button>
+          </div>
+          <div class="range-inputs">
+            <input type="number" id="minMinuteInput" min="0" max="120" value="0" />
+            <span>to</span>
+            <input type="number" id="maxMinuteInput" min="0" max="120" value="90" />
+            <span>min</span>
+          </div>
+        </div>
+
+        <!-- Team Side -->
+        <div class="filter-group">
+          <div class="filter-title">Team Side</div>
+          <div class="segmented" id="teamFilterGroup">
+            <button type="button" class="seg-btn active" data-team="all">All</button>
+            <button type="button" class="seg-btn" data-team="0">Hidden King</button>
+            <button type="button" class="seg-btn" data-team="1">Archmother</button>
+          </div>
+        </div>
+
+        <!-- Outcome -->
+        <div class="filter-group">
+          <div class="filter-title">Match Outcome</div>
+          <div class="segmented" id="outcomeFilterGroup">
+            <button type="button" class="seg-btn active" data-outcome="all">All</button>
+            <button type="button" class="seg-btn" data-outcome="win">Wins</button>
+            <button type="button" class="seg-btn" data-outcome="loss">Losses</button>
+          </div>
+        </div>
+
+        <!-- Hero Played -->
+        <div class="filter-group">
+          <div class="filter-title">
+            <span>Hero Played</span>
+            <button type="button" class="link-btn" id="clearHeroFilterBtn">All</button>
+          </div>
+          <div class="hero-chips" id="heroFilterChips">
+            <span class="muted">Load matches to filter by hero</span>
+          </div>
+        </div>
+
+        <!-- Killed By -->
+        <div class="filter-group">
+          <label class="filter-title" for="killerFilterSelect">Killed By</label>
+          <select id="killerFilterSelect">
+            <option value="all">Any killer</option>
+          </select>
+        </div>
+
+        <!-- Specific Match -->
+        <div class="filter-group">
+          <label class="filter-title" for="matchFilterSelect">Specific Match</label>
+          <select id="matchFilterSelect">
+            <option value="all">All loaded matches</option>
+          </select>
+        </div>
+
+        <!-- Verticality / Z-height -->
+        <div class="filter-group">
+          <div class="filter-title">Vertical Layer (Z)</div>
+          <div class="segmented" id="heightFilterGroup">
+            <button type="button" class="seg-btn active" data-height="all">All</button>
+            <button type="button" class="seg-btn" data-height="low">Low</button>
+            <button type="button" class="seg-btn" data-height="street">Street</button>
+            <button type="button" class="seg-btn" data-height="high">High</button>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Main Workspace -->
+    <main class="main-area">
+      <!-- Top Summary Bar -->
+      <header class="topbar">
+        <div class="stats-strip">
+          <div class="stat-card">
+            <span class="stat-label">Deaths Shown</span>
+            <strong class="stat-value" id="statDeaths">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Matches</span>
+            <strong class="stat-value" id="statMatches">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Avg Death Time</span>
+            <strong class="stat-value" id="statAvgTime">—</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Time Spent Dead</span>
+            <strong class="stat-value" id="statDeadTime">—</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Top Nemesis</span>
+            <strong class="stat-value" id="statNemesis">—</strong>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="resetViewBtn" title="Reset zoom & pan">Reset View</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="exportPngBtn" title="Download PNG snapshot">Export PNG</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="clearCacheBtn" title="Clear locally cached match data">Clear Cache</button>
+        </div>
+      </header>
+
+      <!-- Map Canvas Stage -->
+      <section class="map-stage" id="mapStage">
+        <canvas id="mapCanvas"></canvas>
+
+        <!-- Empty State Overlay -->
+        <div class="empty-overlay" id="emptyOverlay">
+          <div class="empty-card">
+            <h3>Plot Your Deaths on The Cursed Apple</h3>
+            <p>
+              Enter your Steam name or Account ID in the left panel and click <strong>Load Deaths</strong>
+              to map every death since the <strong>September 29, 2026</strong> map update.
+            </p>
+            <p class="muted">
+              Scroll to zoom · Drag to pan · Hover any pin for details · Click a pin to inspect the killer's angle.
+            </p>
+            <button type="button" class="btn btn-primary" id="emptyDemoBtn">Try Demo Data</button>
+          </div>
+        </div>
+
+        <!-- Zoom Controls -->
+        <div class="map-controls">
+          <button type="button" class="map-ctrl-btn" id="zoomInBtn" title="Zoom in">+</button>
+          <button type="button" class="map-ctrl-btn" id="zoomOutBtn" title="Zoom out">−</button>
+          <button type="button" class="map-ctrl-btn" id="zoomFitBtn" title="Fit map">⟲</button>
+        </div>
+
+        <!-- Dynamic Legend -->
+        <div class="map-legend" id="mapLegend"></div>
+
+        <!-- Hover Tooltip -->
+        <div class="pin-tooltip hidden" id="pinTooltip"></div>
+
+        <!-- Selected Pin Inspector Card -->
+        <div class="pin-inspector hidden" id="pinInspector">
+          <div class="inspector-header">
+            <div class="inspector-title">
+              <strong id="inspHero">—</strong>
+              <span class="muted" id="inspTime">—</span>
+            </div>
+            <button type="button" class="icon-btn" id="closeInspectorBtn" title="Close">✕</button>
+          </div>
+          <div class="inspector-body" id="inspBody"></div>
+          <div class="inspector-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="inspFocusMatchBtn">Only this match</button>
+            <a class="btn btn-ghost btn-sm" id="inspStatlockerLink" target="_blank" rel="noopener noreferrer">Statlocker ↗</a>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="map.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
